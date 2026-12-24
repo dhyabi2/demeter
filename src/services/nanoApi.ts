@@ -5,7 +5,7 @@ import type { CryptoWallet, TokenPosition } from "@/schemas";
 // Nano API using a Nano node RPC and CoinGecko
 // ============================================================
 
-const DEFAULT_NANO_RPC_URL = "https://rpc.nano.to";
+const DEFAULT_NANO_RPC_URL = "https://node.somenano.com/proxy";
 // 1 XNO = 10^30 raw; raw amounts are decimal strings on the wire.
 const RAW_PER_XNO = 1e30;
 
