@@ -7,10 +7,12 @@ import type { CryptoWallet, TokenPosition } from "@/schemas";
 
 const DEFAULT_NANO_RPC_URL = "https://node.somenano.com/proxy";
 // 1 XNO = 10^30 raw; raw amounts are decimal strings on the wire.
-const RAW_PER_XNO = 1e30;
+const RAW_PER_XNO_BIG = 10n ** 30n;
 
 interface NanoRpcResponse {
   balance?: string;
+  receivable?: string;
+  pending?: string;
   error?: string;
 }
 
@@ -50,15 +52,33 @@ async function nanoRpc<T>(
   return data as T;
 }
 
-/** Fetch XNO balance for one address from a Nano node RPC (no API key). */
+/**
+ * XNO held by an account: its balance plus funds sent to it that it has not
+ * received yet (`receivable`, older nodes: `pending`), which already belong to
+ * the holder. Summed as BigInt raw and parsed from the exact decimal text, so
+ * the JS number TokenPosition.amount needs is rounded once.
+ */
+export function heldXno(data: NanoRpcResponse): number {
+  if (!data.balance || !/^\d+$/.test(data.balance)) {
+    throw new Error("Nano RPC returned no balance");
+  }
+  const waiting = data.receivable ?? data.pending ?? "0";
+  if (!/^\d+$/.test(waiting)) throw new Error("Nano RPC returned a bad receivable amount");
+  const raw = BigInt(data.balance) + BigInt(waiting);
+  const whole = raw / RAW_PER_XNO_BIG;
+  const fraction = (raw % RAW_PER_XNO_BIG).toString().padStart(30, "0");
+  // Parsing the exact decimal text rounds once, to the nearest double.
+  return Number(`${whole}.${fraction}`);
+}
+
+/** Fetch XNO held by one address from a Nano node RPC (no API key). */
 async function fetchNanoBalance(address: string): Promise<number> {
   if (!isValidNanoAddress(address)) throw new Error("Invalid Nano address");
   const data = await nanoRpc<NanoRpcResponse>("account_balance", {
     account: address,
   });
-  if (!data.balance) throw new Error("Nano RPC returned no balance");
   // TokenPosition.amount is a JS number, so raw is converted to XNO here.
-  return Number(data.balance) / RAW_PER_XNO;
+  return heldXno(data);
 }
 
 /** Fetch current XNO price in USD using the free CoinGecko public endpoint. */
